@@ -48,6 +48,85 @@ To learn more about developing your project with Expo, look at the following res
 - [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
 - [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
 
+## Authentication (AWS Amplify Gen 2 + Cognito)
+
+This app uses **Amplify Gen 2** (with Amazon Cognito under the hood) for authentication, with a fully custom UI (no Authenticator component).
+
+The client code uses the standard `aws-amplify/auth` APIs (`signIn`, `signUp`, `confirmSignUp`, etc.) which work the same for custom UIs in Gen 2.
+
+### 1. Define your Auth backend (Gen 2)
+
+In your Amplify backend project (usually an `amplify/` folder or separate package):
+
+```ts
+// amplify/auth/resource.ts
+import { defineAuth } from '@aws-amplify/backend';
+
+export const auth = defineAuth({
+  loginWith: {
+    email: true,
+    // phone: true, // optional
+  },
+  // Add multifactor, passwordless, social providers, etc. here as needed
+});
+```
+
+### 2. Generate `amplify_outputs.json`
+
+From the directory containing your Amplify backend definition:
+
+```bash
+npx ampx sandbox
+# or for a one-off / CI:
+# npx ampx generate outputs --format json --out-dir ./path/to/this-expo-app
+```
+
+This generates `amplify_outputs.json` at the **root of this Expo app** (the file is safe to commit — it only contains public identifiers like user pool ID/client ID/region).
+
+If your backend lives elsewhere, copy the generated JSON to the root of `home-maintenance/`.
+
+### 3. Native modules (required)
+
+Amplify Gen 2 on React Native/Expo still requires native modules:
+
+```bash
+npx expo prebuild
+```
+
+Run the app on a simulator/device (not plain Expo Go):
+
+```bash
+npx expo run:ios
+# or
+npx expo run:android
+```
+
+### 4. Auth flow implemented
+
+- Login (`/(auth)/login`)
+- Sign up (`/(auth)/signup`) → navigates to email verification when required
+- Confirm sign up / resend code (`/(auth)/confirm-signup`)
+- Forgot password + confirm reset (`/(auth)/forgot-password`)
+- Protected routes via `AuthProvider` + root `index.tsx` auth gate (loading → redirect)
+- Sign out available on the placeholder main screen (`/(main)`)
+
+All flows correctly handle the `nextStep` responses returned by Gen 2 / Cognito (CONFIRM_SIGN_UP, RESET_PASSWORD, MFA challenges, etc.).
+
+See:
+- `src/lib/amplify.ts` — early configuration + RN storage adapter
+- `src/hooks/useAuth.tsx` — context + all auth methods + error mapping
+
+### 5. Next steps / customization
+
+- Replace `src/app/(main)/index.tsx` (and add a proper `_layout.tsx` with tabs if desired) with your real home/main app UI.
+- Extend sign-up to collect additional `userAttributes`.
+- Add MFA / TOTP / passwordless / external providers by updating your `defineAuth` backend + handling extra `nextStep` cases in the UI.
+- Use `fetchAuthSession()` (already exposed via the hook) when calling other AWS services or AppSync/GraphQL from Gen 2.
+- For production: generate outputs from your deployed sandbox/stack and include the JSON in the build.
+
+**Note on old .env vars**: The previous `EXPO_PUBLIC_COGNITO_*` variables are no longer used. You can remove them from `.env`.
+
+
 ## Join the community
 
 Join our community of developers creating universal apps.
